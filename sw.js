@@ -14,8 +14,8 @@ const SHELL_FILES = [
   "./pwa.js",
   "./manifest.webmanifest",
   "./public/favicon.svg",
-  "./public/icons/icon-192.png",
-  "./public/icons/icon-512.png"
+  "./pwa-icon-192.png",
+  "./pwa-icon-512.png"
 ];
 
 // Third-party static assets that are safe to cache.
