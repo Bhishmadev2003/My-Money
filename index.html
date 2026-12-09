@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <base href="./">
 <meta name="theme-color" content="#f4f8fc">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./public/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./public/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="MoneyPilot">
 <title>MoneyPilot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -80,5 +86,6 @@
 <div id="toast" class="toast"></div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script type="module" src="./app.js"></script>
+<script src="./pwa.js"></script>
 </body>
 </html>
