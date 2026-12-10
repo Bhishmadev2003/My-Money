@@ -293,6 +293,18 @@ function normalizedTxDate(t){
   const d=new Date(raw);
   return Number.isNaN(d.getTime())?"":dateKey(d);
 }
+function budgetBasis(b){ return b&&b.basis==="account"?"account":"category"; }
+function budgetMatches(b,t){
+  if(!isExpenseTransaction(t)) return false;
+  if(budgetBasis(b)==="account") return (t.accountId||t.fromAccountId)===b.accountId;
+  return t.category===b.category;
+}
+function budgetSpent(b,txs){ return (txs||monthTx()).filter(t=>budgetMatches(b,t)).reduce((s,t)=>s+Number(t.amount||0),0); }
+function budgetName(b){
+  if(budgetBasis(b)==="account"){ const a=data.accounts.find(x=>x.id===b.accountId); return a?a.name:"Deleted account"; }
+  return b.category;
+}
+function budgetIcon(b){ return budgetBasis(b)==="account"?"🏦":categoryEmoji(b.category); }
 function monthTx(){ const m=today().slice(0,7); return data.transactions.filter(t=>normalizedTxDate(t).startsWith(m)); }
 function weekRange(offset=0){
   const d=new Date();
@@ -640,7 +652,7 @@ function dashboard(){
   const plan=overallGoalPlan();
   const upcoming=upcomingCommitments7();
   const nextEmi=upcomingEmis()[0];
-  const budgetUsed=data.budgets.reduce((total,b)=>total+(monthTx().filter(t=>t.category===b.category&&isExpenseTransaction(t)).reduce((s,t)=>s+Number(t.amount),0)),0);
+  const budgetUsed=data.budgets.reduce((total,b)=>total+budgetSpent(b),0);
   const budgetLimit=data.budgets.reduce((total,b)=>total+Number(b.limit||0),0);
   const budgetPct=Math.min(100,budgetLimit?budgetUsed/budgetLimit*100:0);
   const range=weekRange(dashboardWeekOffset);
@@ -983,15 +995,15 @@ function goals(){
 function budgets(){
   const monthTransactions=monthTx();
   const totalLimit=data.budgets.reduce((s,b)=>s+Number(b.limit||0),0);
-  const totalSpent=data.budgets.reduce((s,b)=>s+monthTransactions.filter(t=>t.category===b.category&&isExpenseTransaction(t)).reduce((x,t)=>x+Number(t.amount||0),0),0);
+  const totalSpent=data.budgets.reduce((s,b)=>s+budgetSpent(b,monthTransactions),0);
   const overallPct=Math.min(100,totalLimit?totalSpent/totalLimit*100:0);
-  return `<div class="money-section-page budgets-page"><div class="section-row page-head money-page-head"><div><span class="eyebrow">💰 SPENDING LIMITS</span><h2>Budgets</h2><p class="muted">Set category spending limits and track this month's usage.</p></div><button class="primary" data-action="add-budget">+ Add Budget</button></div>
+  return `<div class="money-section-page budgets-page"><div class="section-row page-head money-page-head"><div><span class="eyebrow">💰 SPENDING LIMITS</span><h2>Budgets</h2><p class="muted">Set spending limits by account or type and track this month's usage.</p></div><button class="primary" data-action="add-budget">+ Add Budget</button></div>
   <div class="card budget-overview-card">
     <div><span class="eyebrow">MONTHLY BUDGET</span><h2>${money(totalSpent)} spent</h2><p class="muted">Across ${data.budgets.length} budget${data.budgets.length===1?'':'s'} this month.</p></div>
     <div class="budget-overview-meter"><strong>${overallPct.toFixed(0)}%</strong><small>${money(Math.max(0,totalLimit-totalSpent))} left</small></div>
     <div class="progress"><i style="width:${overallPct}%"></i></div>
   </div>
-  <div class="budget-grid grid2">${data.budgets.map(b=>{const spent=monthTransactions.filter(t=>t.category===b.category&&isExpenseTransaction(t)).reduce((s,t)=>s+Number(t.amount),0);const pct=Math.min(100,b.limit?spent/b.limit*100:0),left=Math.max(0,Number(b.limit||0)-spent),over=spent>Number(b.limit||0);return `<div class="card budget-card ${over?'budget-over':''}"><div class="section-row"><div class="budget-title"><span>${categoryEmoji(b.category)}</span><div><h2>${esc(b.category)}</h2><small>${over?'Over budget':'On track'}</small></div></div><button class="danger ghost" data-delete-budget="${b.id}">Delete</button></div><div class="budget-values"><strong>${money(spent)}</strong><span>/ ${money(b.limit)}</span></div><div class="progress"><i style="width:${pct}%"></i></div><div class="budget-foot"><span>${pct.toFixed(0)}% used</span><strong>${money(left)} left</strong></div></div>`}).join("")||'<div class="card empty section-empty-state"><div class="big-emoji">💰</div><strong>No budgets yet</strong><p class="muted">Add a category budget and track your monthly spending limits here.</p><button class="primary" data-action="add-budget">Create Budget</button></div>'}</div></div>`;
+  <div class="budget-grid grid2">${data.budgets.map(b=>{const spent=budgetSpent(b,monthTransactions);const pct=Math.min(100,b.limit?spent/b.limit*100:0),left=Math.max(0,Number(b.limit||0)-spent),over=spent>Number(b.limit||0);return `<div class="card budget-card ${over?'budget-over':''}"><div class="section-row"><div class="budget-title"><span>${budgetIcon(b)}</span><div><h2>${esc(budgetName(b))}</h2><small>${budgetBasis(b)==='account'?'Account budget':'Type budget'} · ${over?'Over budget':'On track'}</small></div></div><button class="danger ghost" data-delete-budget="${b.id}">Delete</button></div><div class="budget-values"><strong>${money(spent)}</strong><span>/ ${money(b.limit)}</span></div><div class="progress"><i style="width:${pct}%"></i></div><div class="budget-foot"><span>${pct.toFixed(0)}% used</span><strong>${money(left)} left</strong></div></div>`}).join("")||'<div class="card empty section-empty-state"><div class="big-emoji">💰</div><strong>No budgets yet</strong><p class="muted">Add a category budget and track your monthly spending limits here.</p><button class="primary" data-action="add-budget">Create Budget</button></div>'}</div></div>`;
 }
 
 function formatEmiDate(value){
@@ -1440,6 +1452,7 @@ function openTransaction(){
   modal("Add Transaction",`<div class="tabs tx-tabs"><button type="button" class="active" data-tab="expense">${icon("arrow-down-left",15)} Expense</button><button type="button" data-tab="income">${icon("arrow-up-right",15)} Income</button><button type="button" data-tab="transfer">${icon("repeat-2",15)} Transfer</button><button type="button" data-tab="emi">${icon("credit-card",15)} EMI Payment</button><button type="button" data-tab="goal">${icon("target",15)} Goal Contribution</button></div>
   <form id="txForm" class="form-grid tx-form" data-tx-type="expense"><input type="hidden" name="type" value="expense">
   <div class="field full tx-amount-field"><label>Amount</label><div class="amount-control"><span>₹</span><input id="txAmount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00"></div></div>
+  <div class="field full" id="txBudgetHint" style="display:none"></div>
   <div class="field expense-only"><label>Category</label>${customPicker("category",cats,"Food & Dining","Select category")}</div>
   <div class="field expense-only"><label>From Account</label>${customPicker("accountId",accounts,"","Add an account first")}</div>
   <div class="field income-only hidden-field"><label>Category</label>${customPicker("incomeCategory",incomeCats,"Salary","Select category")}</div>
@@ -1465,6 +1478,29 @@ function openTransaction(){
     });
   });
   $("txForm").onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);fd.set("type",e.target.dataset.txType||"expense");saveTransaction(fd);};
+  $("txForm").addEventListener("change",updateTxBudgetHint);
+  $("txAmount").addEventListener("input",updateTxBudgetHint);
+  updateTxBudgetHint();
+}
+function updateTxBudgetHint(){
+  const form=$("txForm"), box=$("txBudgetHint"); if(!form||!box) return;
+  const type=form.dataset.txType||"expense";
+  const fields={expense:["category","accountId"],emi:["emiCategory","emiAccountId"],goal:["goalCategory","goalAccountId"],transfer:[null,"fromId"]}[type];
+  const countsTransfer=type!=="transfer"||form.querySelector('[name="transferAsExpense"]')?.checked;
+  if(!fields||!countsTransfer||!(data.budgets||[]).length){box.style.display="none";box.innerHTML="";return;}
+  const val=n=>n?(form.querySelector(`[name="${n}"]`)?.value||""):"";
+  const category=val(fields[0]), accountId=val(fields[1]);
+  const amount=Number($("txAmount")?.value||0);
+  const matches=data.budgets.filter(b=>budgetBasis(b)==="account"?(accountId&&b.accountId===accountId):(category&&b.category===category));
+  if(!matches.length){box.style.display="none";box.innerHTML="";return;}
+  box.innerHTML=matches.map(b=>{
+    const limit=Number(b.limit||0), spent=budgetSpent(b), left=limit-spent, after=left-amount;
+    const color=after<0?"#e5484d":(after<limit*0.2?"#f5a524":"#30a46c");
+    return `<div style="border:1px solid ${color};border-radius:10px;padding:8px 12px;margin-top:4px">
+      <strong>${budgetIcon(b)} ${esc(budgetName(b))} budget</strong> <small class="muted">(${budgetBasis(b)==="account"?"Account":"Type"})</small><br>
+      <small>Left this month: <strong>${money(Math.max(0,left))}</strong> of ${money(limit)}${amount>0?` · After this: <strong style="color:${color}">${after<0?`Over by ${money(-after)}`:money(after)}</strong>`:""}</small></div>`;
+  }).join("");
+  box.style.display="block";
 }
 function switchTab(type){
   const form=$("txForm");
@@ -1478,6 +1514,7 @@ function switchTab(type){
   form.querySelectorAll(".transfer-only").forEach(x=>x.classList.toggle("hidden-field",type!=="transfer"));
   form.querySelectorAll(".emi-only").forEach(x=>x.classList.toggle("hidden-field",type!=="emi"));
   form.querySelectorAll(".goal-only").forEach(x=>x.classList.toggle("hidden-field",type!=="goal"));
+  updateTxBudgetHint();
   if(type==="emi"){
     const input=form.querySelector('[name="emiId"]');
     const opt=[...form.querySelectorAll(".picker-option")].find(o=>o.value===(input?.value||"") && o.dataset.amount);
@@ -1602,7 +1639,20 @@ function addGoalMoney(id){
   const sel=document.querySelector('[name="goalId"]'); if(sel){sel.value=id; sel.dispatchEvent(new Event("change"));}
   const accountSel=document.querySelector('[name="goalAccountId"]'); if(accountSel){accountSel.value=g.accountId; accountSel.dispatchEvent(new Event("change"));}
 }
-function openBudget(){modal("Add Budget",`<form id="budgetForm" class="form-grid"><div class="field full"><label>Category</label><select name="category">${data.categories.map(c=>categoryOption(c)).join("")}</select></div><div class="field full"><label>Monthly limit</label><input name="limit" type="number" min="1" required></div><button class="primary full">Save Budget</button></form>`);$("budgetForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);data.budgets.push({id:uid("b"),category:f.get("category"),limit:Number(f.get("limit"))});save();closeModal();render();toast("Budget added.");}}
+function openBudget(){
+  const accOpts=data.accounts.map(a=>`<option value="${a.id}">${esc(a.name)}</option>`).join("");
+  modal("Add Budget",`<form id="budgetForm" class="form-grid">
+    <div class="field full"><label>Budget based on</label><select name="basis" id="budgetBasis"><option value="category">Type (Category)</option><option value="account">Account</option></select></div>
+    <div class="field full" id="budgetCategoryField"><label>Type (Category)</label><select name="category">${data.categories.map(c=>categoryOption(c)).join("")}</select></div>
+    <div class="field full hidden-field" id="budgetAccountField"><label>Account</label><select name="accountId">${accOpts||'<option value="">Add an account first</option>'}</select></div>
+    <div class="field full"><label>Monthly limit</label><input name="limit" type="number" min="1" required></div>
+    <button class="primary full">Save Budget</button></form>`);
+  $("budgetBasis").onchange=e=>{const acc=e.target.value==="account";$("budgetAccountField").classList.toggle("hidden-field",!acc);$("budgetCategoryField").classList.toggle("hidden-field",acc);};
+  $("budgetForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const basis=f.get("basis")==="account"?"account":"category";const limit=Number(f.get("limit"));
+    if(basis==="account"){const accountId=f.get("accountId");if(!accountId||!data.accounts.some(a=>a.id===accountId))return toast("Select an account.");if(data.budgets.some(b=>budgetBasis(b)==="account"&&b.accountId===accountId))return toast("A budget for this account already exists.");data.budgets.push({id:uid("b"),basis,accountId,limit});}
+    else{const category=f.get("category");if(data.budgets.some(b=>budgetBasis(b)==="category"&&b.category===category))return toast("A budget for this type already exists.");data.budgets.push({id:uid("b"),basis,category,limit});}
+    save();closeModal();render();toast("Budget added.");}
+}
 function openLoan(editId=null){
   const existing=editId?(data.loans||[]).find(x=>x.id===editId):null; const l=existing||{}; const isLent=l.direction!=='owe';
   modal(existing?'Edit Loan':'Add Loan',`<form id="loanForm" class="form-grid">
