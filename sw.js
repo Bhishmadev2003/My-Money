@@ -1,6 +1,6 @@
 // MoneyPilot service worker: offline app shell + runtime caching.
 // Bump CACHE_VERSION whenever you deploy changed files.
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const SHELL_CACHE = "moneypilot-shell-" + CACHE_VERSION;
 const RUNTIME_CACHE = "moneypilot-runtime-" + CACHE_VERSION;
 
