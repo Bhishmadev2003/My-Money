@@ -1,6 +1,6 @@
 // MoneyPilot service worker: offline app shell + runtime caching.
 // Bump CACHE_VERSION whenever you deploy changed files.
-const CACHE_VERSION = "v1";
+const CACHE_VERSION = "v2";
 const SHELL_CACHE = "moneypilot-shell-" + CACHE_VERSION;
 const RUNTIME_CACHE = "moneypilot-runtime-" + CACHE_VERSION;
 
@@ -12,7 +12,6 @@ const SHELL_FILES = [
   "./auth.js",
   "./ai.js",
   "./pwa.js",
-  "./manifest.webmanifest",
   "./public/favicon.svg",
   "./pwa-icon-192.png",
   "./pwa-icon-512.png"
@@ -49,6 +48,9 @@ self.addEventListener("fetch", (event) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   const sameOrigin = url.origin === self.location.origin;
+
+  // Always load the manifest and the service worker itself fresh from the network.
+  if (sameOrigin && (url.pathname.endsWith("/manifest.webmanifest") || url.pathname.endsWith("/sw.js"))) return;
 
   // Never touch Firebase / Auth / Firestore / API traffic.
   if (!sameOrigin && !CACHEABLE_HOSTS.includes(url.hostname)) return;
