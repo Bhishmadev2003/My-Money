@@ -1,6 +1,6 @@
 // MoneyPilot service worker: offline app shell + runtime caching.
 // Bump CACHE_VERSION whenever you deploy changed files.
-const CACHE_VERSION = "v3";
+const CACHE_VERSION = "v4";
 const SHELL_CACHE = "moneypilot-shell-" + CACHE_VERSION;
 const RUNTIME_CACHE = "moneypilot-runtime-" + CACHE_VERSION;
 
@@ -28,7 +28,7 @@ const CACHEABLE_HOSTS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(SHELL_CACHE)
-      .then((cache) => Promise.allSettled(SHELL_FILES.map((f) => cache.add(f))))
+      .then((cache) => Promise.allSettled(SHELL_FILES.map((f) => cache.add(new Request(f, { cache: "reload" })))))
       .then(() => self.skipWaiting())
   );
 });
@@ -70,7 +70,23 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Everything else: stale-while-revalidate.
+  // Own app files: network first (always fresh), cache only as offline fallback.
+  if (sameOrigin) {
+    event.respondWith(
+      fetch(new Request(req, { cache: "no-store" }))
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(RUNTIME_CACHE).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
+
+  // Third-party static assets: stale-while-revalidate.
   event.respondWith(
     caches.match(req).then((cached) => {
       const network = fetch(req)
